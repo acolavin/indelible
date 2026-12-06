@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hide contemporaneous accounts in plain sight</title>
+<style>
+/* VOICE  a plain tool, four steps, nothing else
+   IDEA   an hourglass: words pour down into one root, then branch back out to the words you choose to show
+   PICTURE a mirrored Merkle tree; the root in the middle is the Anchor card
+   COLOUR ice ground, ink, hot pink for what is revealed
+   TYPE   system fonts only, so it opens offline in any browser for years
+   LAYOUT one panel: text, tree in, root card, tree out, reveal output; then verify */
+:root{color-scheme:light dark;--bg:#dff1f7;--ink:#06222e;--panel:#ffffff;--mute:#3a5763;--line:#a9cbd6;--pink:#ff2e7e;--pinkt:#c8004b;--hd:#06222e;--ok:#0a7a4b;--bad:#c8004b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#06222e;--ink:#dff1f7;--panel:#0c3142;--mute:#9cc0cc;--line:#2a5868;--pinkt:#ff7aa9;--hd:#021821;--ok:#4fd69c;--bad:#ff7aa9}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#06222e;--ink:#dff1f7;--panel:#0c3142;--mute:#9cc0cc;--line:#2a5868;--pinkt:#ff7aa9;--hd:#021821;--ok:#4fd69c;--bad:#ff7aa9}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:#dff1f7;background:var(--bg);color:#06222e;color:var(--ink);font:16px/1.55 "Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;overflow-x:hidden}
+code,.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+h1,h2{line-height:1.1;letter-spacing:-.02em;margin:0}
+h1{font-size:40px;font-weight:700}
+h2{font-size:22px;font-weight:650;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-block;width:30px;height:30px;border-radius:50%;background:var(--pink);color:#fff;font-size:16px;line-height:30px;text-align:center;flex:none}
+p{margin:0 0 10px}
+a{color:var(--pinkt)}
+.top{background:var(--hd);color:#dff1f7;padding:28px 16px}
+.top p{color:#b9d9e4;margin:6px 0 0}
+.how{list-style:none;counter-reset:s;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 28px;color:#c6e1ea;font-size:15px;line-height:1.5}
+.how li{counter-increment:s;position:relative;padding-left:34px}
+.how li:before{content:counter(s);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:#ff2e7e;color:#fff;font-size:13px;font-weight:700;line-height:24px;text-align:center}
+.how b{color:#fff}
+.top p.off{margin-top:16px;font-size:15px}
+.lnk{font:inherit;color:#ff8db6;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.lnk:focus{outline:2px solid #ff2e7e;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto}
+main{padding:24px 16px 48px}
+section{margin-bottom:24px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{font-weight:600;display:block;margin-bottom:6px}
+textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.45;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea.mono,input.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px}
+textarea:focus,input:focus,button:focus,.nd:focus{outline:3px solid var(--pink);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+button.b{font:inherit;font-weight:650;border-radius:10px;padding:10px 18px;min-height:44px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--bg);white-space:nowrap}
+button.b.hot{background:var(--pink);border-color:var(--pink);color:#fff}
+button.b.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:14px;color:var(--mute)}
+.msg{font-size:14px;font-weight:600;color:var(--pinkt)}
+details summary{cursor:pointer;font-size:14px;color:var(--mute);margin-top:8px}
+.tree{overflow:hidden}
+.tree svg{display:block;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.busy .tree{opacity:.5}
+.empty{padding:28px 16px;text-align:center;color:var(--mute)}
+.card{max-width:640px;margin:0 auto;border:2px solid var(--ink);border-radius:16px;padding:16px 18px;background:var(--bg)}
+.big{font-weight:600;font-size:14px;line-height:1.4;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;word-break:break-all;background:var(--panel);border-radius:10px;padding:10px 12px}
+.card .row{margin-top:8px}
+.card p{margin:8px 0 0}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{font:inherit;font-size:18px;font-weight:650;letter-spacing:-.01em;border:0;border-radius:9px;padding:6px 14px;min-height:40px;cursor:pointer;background:transparent;color:var(--mute)}
+.seg button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.conn{position:relative;padding:14px 0 6px}
+.conn:before{content:"";position:absolute;left:50%;top:0;bottom:0;margin-left:-1px;border-left:2.5px solid var(--line)}
+.conn.on:before{border-color:var(--pink)}
+.conn .cl{max-width:calc(50% - 26px)}
+.conn h2{margin-bottom:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin:10px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block;border:2px solid var(--line)}
+.sw.rev{background:var(--pink);border-color:var(--pink)}
+.sw.hash{background:var(--ink);border-color:var(--ink)}
+.sw.calc{border-color:var(--pink)}
+.out{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+.out>div{max-width:760px}
+svg .edge{fill:none;stroke:var(--line);stroke-width:1.5}
+svg .edge.on{stroke:var(--pink);stroke-width:2.5}
+svg .edge.hs{stroke:var(--ink);stroke-width:2.5}
+svg .edge.in{stroke:var(--ink);stroke-width:1.5;opacity:.55}
+svg .nd rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+svg .nd text{fill:var(--ink);text-anchor:middle}
+svg .nd .w{font-size:14px;font-weight:650}
+svg .nd .hx{font-size:13px;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;fill:var(--mute)}
+svg .lbl{font-size:13px;fill:var(--mute);text-anchor:middle;font-weight:600}
+svg .act{cursor:pointer}
+svg .r-plain rect{stroke:var(--ink);stroke-opacity:.5}
+svg .r-rev rect{fill:var(--pink);stroke:var(--pink)}
+svg .r-rev text,svg .r-rev .hx{fill:#fff}
+svg .r-hash rect{fill:var(--ink);stroke:var(--ink)}
+svg .r-hash text,svg .r-hash .hx{fill:var(--bg)}
+svg .r-calc rect{stroke:var(--pink);stroke-width:2.5}
+svg .r-off{opacity:.42}
+svg .r-unk rect{fill:none;stroke-dasharray:4 4}
+svg .r-unk text{fill:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
+.chips button{font:inherit;font-size:14px;border-radius:8px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 10px;cursor:pointer}
+.chips .r-rev{background:var(--pink);border-color:var(--pink);color:#fff}
+.chips .r-hash{background:var(--ink);color:var(--bg)}
+.chips .r-off{opacity:.5}
+.phrase{font-size:21px;line-height:1.6;font-weight:600;word-wrap:break-word}
+.phrase .rw{color:var(--pinkt)}
+.blk{display:inline-block;background:var(--ink);border-radius:4px;width:2.2em;height:.8em;opacity:.85}
+.blk.n{width:auto;height:auto;padding:0 .4em;color:var(--bg);font-size:.7em}
+.status{font-size:20px;font-weight:700;line-height:1.25;margin:14px 0 6px}
+.status.ok{color:var(--ok)}
+.status.bad{color:var(--bad)}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.vtb{border:1px solid var(--line);border-radius:12px;margin-top:14px;padding:0 12px 12px}
+.foot{padding:0 16px 32px;font-size:14px;color:var(--mute)}
+[hidden]{display:none!important}
+@media (max-width:600px){h1{font-size:32px}.out,.vgrid{grid-template-columns:minmax(0,1fr)}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1>Hide contemporaneous accounts in plain sight</h1>
+  <p>Write it down while it's fresh. Years later, you can prove which words you wrote when, without showing the rest. Nothing you type leaves this page.</p>
+  <ol class="how">
+   <li><b>Encode.</b> Type a message you want to save.</li>
+   <li><b>Anchor.</b> Optionally anchor your sealed message for free on OpenTimestamps.</li>
+   <li><b>Reveal.</b> Pick the words to reveal and share the code.</li>
+   <li><b>Verify.</b> Anyone can paste that code here and check it against the timestamp.</li>
+  </ol>
+  <p class="off"><span id="dlYes">You can also <button class="lnk" id="dlPage">download this page</button> and use it offline.</span><span id="dlNo" hidden>You can also save this page from your browser's menu and use it offline.</span></p>
+</div></header>
+
+<main><div class="wrap">
+
+<section class="panel" id="fig">
+ <h2><span class="n">1</span><span class="seg" role="tablist">
+  <button role="tab" aria-selected="true" data-m="new" id="mNew">Encode new message</button><button role="tab" aria-selected="false" data-m="load" id="mLoad">Load saved secret</button>
+ </span></h2>
+ <div id="pNew">
+  <textarea id="phrase" rows="2" spellcheck="true" aria-label="Your statement"></textarea>
+  <span id="count" hidden></span>
+ </div>
+ <div id="pLoad" hidden>
+  <textarea id="restore" class="mono" rows="2" placeholder="mrkey1.…" aria-label="Saved secret"></textarea>
+  <div class="row"><button class="b" id="restoreBtn">Load</button><span class="msg" id="restoreMsg"></span></div>
+ </div>
+
+ <div class="tree" id="ttop" aria-hidden="true" style="margin-top:14px"></div>
+
+ <div class="card" id="s2">
+  <h2><span class="n">2</span>Anchor the root</h2>
+  <div class="big" id="rootHex">&nbsp;</div>
+  <div class="row"><button class="b" id="dlRoot">Download root file</button><button class="b ghost" data-copy="rootHex">Copy root</button></div>
+  <p class="note">Drop the root file on <a href="https://opentimestamps.org" target="_blank" rel="noopener">opentimestamps.org</a> and keep the <code>.ots</code> receipt. Anchor only your final text: every edit makes a new root.</p>
+  <div class="row"><button class="b" id="dlSecret">Download secret</button><button class="b ghost" data-copy="secret">Copy secret</button></div>
+  <p class="note">The secret is the only way to reveal later. Anyone holding it can read every word.</p>
+  <textarea id="secret" hidden readonly></textarea>
+ </div>
+
+ <div class="conn" id="conn"><div class="cl">
+  <h2><span class="n">3</span>Reveal</h2>
+  <p class="note">Click words below. Shift-click or long-press selects a range.</p>
+ </div></div>
+
+ <div class="tree" id="tbot"></div>
+ <div class="legend">
+  <span><i class="sw rev"></i>revealed</span>
+  <span><i class="sw hash"></i>sent as a hash</span>
+  <span><i class="sw calc"></i>recomputed by verifier</span>
+  <span><i class="sw" style="opacity:.45"></i>not sent</span>
+ </div>
+
+ <div class="out">
+  <div>
+   <div class="row" style="margin-top:0;margin-bottom:12px"><button class="b ghost" id="allBtn">Select all</button><button class="b ghost" id="noneBtn">Select none</button></div>
+   <label>Revealed message</label>
+   <div class="phrase" id="preview"></div>
+   <p class="note" style="margin:6px 0 0">Use the code below to reveal just the message above.</p>
+   <textarea id="proof" class="mono" rows="3" readonly aria-label="Reveal code" style="margin-top:10px"></textarea>
+   <div class="row"><button class="b hot" data-copy="proof" id="copyProof">Copy reveal code</button><button class="b ghost" id="tryBtn">Verify it below</button></div>
+  </div>
+ </div>
+</section>
+
+<section id="s4">
+ <div class="panel">
+  <h2><span class="n">4</span>Verify</h2>
+  <div class="vgrid">
+   <div>
+    <label for="vproof">Reveal code</label>
+    <textarea id="vproof" class="mono" rows="3" placeholder="mr1.…"></textarea>
+   </div>
+   <div>
+    <label for="vroot">Anchored root</label>
+    <input type="text" id="vroot" class="mono" placeholder="64 hex characters, from the timestamped file" autocomplete="off" spellcheck="false">
+    <div class="row"><span class="note">or open the root file:</span><input type="file" id="vfile" accept=".txt,text/plain" aria-label="Root file"></div>
+   </div>
+  </div>
+  <div class="status" id="vstatus"></div>
+  <div class="phrase" id="vphrase"></div>
+  <div class="vtb" id="vtreebox" hidden>
+   <div class="tree" id="vtree"></div>
+  </div>
+ </div>
+</section>
+
+</div></main>
+<footer class="foot"><div class="wrap">This page was built by <a href="https://alex.cola.vin" target="_blank" rel="noopener">Alex Colavin</a>.</div></footer>
+
+<script id="app">
+(function () {
+'use strict';
+/* A clean copy of this page, taken before anything is typed, keyed or drawn: what "Download this page" saves. */
+var PAGE = (function () {
+  var c = document.documentElement.cloneNode(true);
+  c.removeAttribute('data-theme');
+  Array.prototype.slice.call(c.querySelectorAll('script')).forEach(function (s) { if (s.id !== 'app') s.parentNode.removeChild(s); });
+  Array.prototype.slice.call(c.querySelectorAll('textarea,input')).forEach(function (f) { if (f.tagName === 'TEXTAREA') f.textContent = ''; else f.removeAttribute('value'); });
+  return '<!DOCTYPE html>\n' + c.outerHTML + '\n';
+})();
+var $ = function (id) { return document.getElementById(id); };
+var te = new TextEncoder(), td = new TextDecoder();
+
+/* ---------- SHA-256 and HMAC, pure JS so the page works anywhere, even offline from a file ---------- */
+const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+function sha256(m) {
+  const l = m.length, bl = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(bl);
+  b.set(m); b[l] = 0x80;
+  const dv = new DataView(b.buffer);
+  dv.setUint32(bl - 8, Math.floor(l / 0x20000000)); dv.setUint32(bl - 4, (l << 3) >>> 0);
+  const h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19], w = new Uint32Array(64);
+  for (let o = 0; o < bl; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], c = w[i - 2];
+      w[i] = (w[i - 16] + (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) + w[i - 7] + (rotr(c, 17) ^ rotr(c, 19) ^ (c >>> 10))) | 0;
+    }
+    let [A, B, C, D, E, F, G, H] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (H + (rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25)) + ((E & F) ^ (~E & G)) + K[i] + w[i]) | 0;
+      const t2 = ((rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0;
+      H = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0;
+    }
+    h[0] = (h[0] + A) | 0; h[1] = (h[1] + B) | 0; h[2] = (h[2] + C) | 0; h[3] = (h[3] + D) | 0;
+    h[4] = (h[4] + E) | 0; h[5] = (h[5] + F) | 0; h[6] = (h[6] + G) | 0; h[7] = (h[7] + H) | 0;
+  }
+  const out = new Uint8Array(32), odv = new DataView(out.buffer);
+  h.forEach((v, i) => odv.setUint32(i * 4, v >>> 0));
+  return out;
+}
+const cat = (...a) => { let l = 0; for (const x of a) l += x.length; const o = new Uint8Array(l); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+function hmac(key, msg) {
+  const k = new Uint8Array(64); k.set(key.length > 64 ? sha256(key) : key);
+  return sha256(cat(k.map(x => x ^ 0x5c), sha256(cat(k.map(x => x ^ 0x36), msg))));
+}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => { if (!/^[0-9a-f]{64}$/i.test(s)) throw Error('A hash in the code is malformed.'); const b = new Uint8Array(32); for (let i = 0; i < 32; i++) b[i] = parseInt(s.substr(i * 2, 2), 16); return b; };
+const u32 = v => new Uint8Array([v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
+const b64e = str => { const b = te.encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const b64d = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return td.decode(b); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Scheme: leaf = SHA-256(00 ‖ "mr1" ‖ n ‖ i ‖ salt_i ‖ word), node = SHA-256(01 ‖ L ‖ R), RFC 6962 shape ---------- */
+const TAG = te.encode('mr1'), MAXN = 10000;
+const saltOf = (key, i) => hmac(key, cat(te.encode('salt'), u32(i)));
+const leafH = (n, i, salt, w) => sha256(cat([0], TAG, u32(n), u32(i), salt, te.encode(w)));
+const nodeH = (a, b) => sha256(cat([1], a, b));
+const split = m => { let k = 1; while (k * 2 < m) k *= 2; return k; };
+const tokenize = t => t.normalize('NFC').split(/\s+/).filter(Boolean);
+const rng = (s, e) => e - s === 1 ? 'word ' + (s + 1) : 'words ' + (s + 1) + '–' + e;
+const newKey = () => crypto.getRandomValues(new Uint8Array(32));
+function build(s, e, lf) {
+  if (e - s === 1) { const x = lf(s); return { s, e, ht: 0, h: x.h, w: x.w }; }
+  const k = split(e - s), l = build(s, s + k, lf), r = build(s + k, e, lf);
+  return { s, e, l, r, ht: Math.max(l.ht, r.ht) + 1, h: nodeH(l.h, r.h) };
+}
+function shape(s, e) {
+  if (e - s === 1) return { s, e, ht: 0, role: 'unk' };
+  const k = split(e - s), l = shape(s, s + k), r = shape(s + k, e);
+  return { s, e, l, r, ht: Math.max(l.ht, r.ht) + 1, role: 'unk' };
+}
+const counter = (n, has) => { const p = new Int32Array(n + 1); for (let i = 0; i < n; i++) p[i + 1] = p[i] + (has(i) ? 1 : 0); return (s, e) => p[e] - p[s] > 0; };
+
+let S = null;
+function seal(tokens, key, sel) {
+  const n = tokens.length, salts = tokens.map((_, i) => saltOf(key, i));
+  const root = build(0, n, i => ({ h: leafH(n, i, salts[i], tokens[i]), w: tokens[i] }));
+  S = { tokens, key, salts, root, n, sel: new Set([...(sel || [])].filter(i => i < n)), anchor: S ? S.anchor : null };
+}
+function assignRoles() {
+  const has = counter(S.n, i => S.sel.has(i)), hashes = [];
+  (function walk(x, off) {
+    x.role = off ? 'off' : !has(x.s, x.e) ? 'hash' : !x.l ? 'rev' : 'calc';
+    if (x.role === 'hash') hashes.push(x);
+    if (x.l) { const o = x.role === 'off' || x.role === 'hash'; walk(x.l, o); walk(x.r, o); }
+  })(S.root, false);
+  return hashes;
+}
+function verifyCode(code) {
+  code = code.trim().replace(/^.*#(?=mr1\.)/, '');
+  if (!code.startsWith('mr1.')) throw Error('Not a reveal code. It should start with mr1.');
+  let d; try { d = JSON.parse(b64d(code.slice(4).replace(/\s+/g, ''))); } catch (e) { throw Error('The code is damaged or incomplete.'); }
+  const n = d && d.n;
+  if (!Number.isInteger(n) || n < 1 || n > MAXN || !Array.isArray(d.w) || !Array.isArray(d.h)) throw Error('The code is damaged or incomplete.');
+  const W = new Map(), Hm = new Map();
+  for (const x of d.w) {
+    if (!Array.isArray(x) || !Number.isInteger(x[0]) || x[0] < 0 || x[0] >= n || typeof x[1] !== 'string' || W.has(x[0])) throw Error('A revealed word entry is malformed.');
+    W.set(x[0], [x[1].normalize('NFC'), unhex(x[2])]);
+  }
+  for (const x of d.h) { if (!Array.isArray(x)) throw Error('A hash entry is malformed.'); Hm.set(x[0] + '-' + x[1], unhex(x[2])); }
+  const has = counter(n, i => W.has(i));
+  function vb(s, e) {
+    if (!has(s, e)) {
+      const h = Hm.get(s + '-' + e);
+      if (!h) throw Error('The code is missing the hash covering ' + rng(s, e) + '.');
+      const x = shape(s, e); x.role = 'hash'; x.h = h; return x;
+    }
+    if (e - s === 1) { const ws = W.get(s); return { s, e, ht: 0, role: 'rev', w: ws[0], h: leafH(n, s, ws[1], ws[0]) }; }
+    const k = split(e - s), l = vb(s, s + k), r = vb(s + k, e);
+    return { s, e, l, r, ht: Math.max(l.ht, r.ht) + 1, role: 'calc', h: nodeH(l.h, r.h) };
+  }
+  const root = vb(0, n);
+  return { n, W, root, rootHex: hex(root.h), claimed: typeof d.r === 'string' ? d.r.toLowerCase() : '' };
+}
+
+/* ---------- Inspector ---------- */
+function redact(n, wordAt) {
+  const out = []; let run = 0;
+  const flush = () => { if (!run) return; out.push(run > 3 ? '<span class="blk n">' + run + ' hidden</span>' : Array(run).fill('<span class="blk"></span>').join(' ')); run = 0; };
+  for (let i = 0; i < n; i++) { const w = wordAt(i); if (w == null) run++; else { flush(); out.push('<span class="rw">' + esc(w) + '</span>'); } }
+  flush();
+  return out.join(' ');
+}
+function walkAll(root) {
+  const nodes = [];
+  (function walk(x, p) { x.p = p; nodes.push(x); if (x.l) { walk(x.l, x); walk(x.r, x); } })(root, null);
+  return nodes;
+}
+const kk = x => x.s + '-' + x.e;
+
+/* ---------- Tree drawing. Always fits the width: leaves go from labelled boxes to vertical words to thin bars. ---------- */
+const PAD = 8, GAP = 50;
+function lay(root, n, W) {
+  const slot = Math.min(150, (W - 2 * PAD) / n);
+  const mode = slot >= 80 ? 'full' : slot >= 26 ? 'tall' : slot >= 12 ? 'bar' : 'chips';
+  const lh = { full: 52, tall: 112, bar: 36, chips: 0 }[mode], off = (W - slot * n) / 2, X = new Map();
+  const xo = x => { if (!X.has(x)) X.set(x, x.l ? (xo(x.l) + xo(x.r)) / 2 : off + slot * (x.s + 0.5)); return X.get(x); };
+  const g = x => {
+    if (!x.l) return { w: slot - (mode === 'full' ? 10 : mode === 'tall' ? 6 : 3), h: lh, cy: PAD + lh / 2, lab: true };
+    const lab = (x.e - x.s) * slot >= 84;
+    return { w: lab ? 72 : 12, h: lab ? 28 : 12, cy: PAD + lh + (x.ht - 0.5) * GAP, lab };
+  };
+  return { root, n, W, slot, mode, lh, xo, g, nodes: walkAll(root) };
+}
+/* o: { flip, virtual (root drawn as a point at the svg edge), roles, act ('leaf' or nothing) } */
+function svgHalf(L, o) {
+  const root = L.root, H = root.ht, W = L.W;
+  let hgt;
+  if (o.virtual) hgt = PAD + L.lh + Math.max(0, H - 1) * GAP + 28;
+  else { const gr = L.g(root); hgt = gr.cy + gr.h / 2 + 30; }
+  const Y = y => o.flip ? hgt - y : y;
+  const cls = x => o.roles ? 'nd r-' + x.role + '' : 'nd r-plain';
+  let edges = '', boxes = '';
+  const edge = (c, p) => {
+    const gc = L.g(c), x1 = L.xo(c), y1 = gc.cy + gc.h / 2;
+    let x2, y2;
+    if (p === 'top') { x2 = W / 2; y2 = hgt; } else { const gp = L.g(p); x2 = L.xo(p); y2 = gp.cy - gp.h / 2; }
+    const a = Y(y1), b = Y(y2), m = (a + b) / 2, pr = p === 'top' ? root : p;
+    const ec = !o.roles ? 'in' : pr.role === 'calc' ? (c.role === 'hash' ? 'hs' : 'on') : '';
+    edges += '<path class="edge ' + ec + '" d="M' + x1.toFixed(1) + ',' + a.toFixed(1) + ' C' + x1.toFixed(1) + ',' + m.toFixed(1) + ' ' + x2.toFixed(1) + ',' + m.toFixed(1) + ' ' + x2.toFixed(1) + ',' + b.toFixed(1) + '"/>';
+  };
+  for (const x of L.nodes) {
+    if (x.l) { const p = o.virtual && x === root ? 'top' : x; edge(x.l, p); edge(x.r, p); }
+  }
+  if (o.virtual && !root.l) edge(root, 'top');
+  for (const x of L.nodes) {
+    if (o.virtual && x === root && root.l) continue;
+    const q = L.g(x), cx = L.xo(x), cy = Y(q.cy), top = cy - q.h / 2, id = kk(x);
+    const act = o.act && !x.l ? ' act" tabindex="0" role="button' : '';
+    const word = x.w != null ? x.w : '?', aria = !x.l ? 'Word ' + (x.s + 1) + (x.w != null ? ': ' + esc(x.w) : '') : 'Branch over ' + rng(x.s, x.e);
+    let inner = '<title>' + (x.l ? 'Branch over ' + rng(x.s, x.e) : esc(word)) + '</title><rect x="' + (cx - q.w / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + q.w.toFixed(1) + '" height="' + q.h + '" rx="' + (x.l && !q.lab ? 6 : Math.min(9, q.w / 3)).toFixed(1) + '"/>';
+    const h6 = x.h ? hex(x.h).slice(0, 6) : '?';
+    if (x.l) { if (q.lab) inner += '<text class="hx" x="' + cx.toFixed(1) + '" y="' + (top + 19) + '">' + h6 + '</text>'; }
+    else if (L.mode === 'full') {
+      const max = Math.max(3, Math.floor((q.w - 12) / 8.2)), w = word.length > max ? word.slice(0, max - 1) + '…' : word;
+      inner += '<text class="w" x="' + cx.toFixed(1) + '" y="' + (top + 21) + '">' + esc(w) + '</text><text class="hx" x="' + cx.toFixed(1) + '" y="' + (top + 40) + '">' + h6 + '</text>';
+    } else if (L.mode === 'tall') {
+      const max = Math.floor((q.h - 14) / 8.2), w = word.length > max ? word.slice(0, max - 1) + '…' : word;
+      inner += '<text class="w" x="' + cx.toFixed(1) + '" y="' + (cy + 5).toFixed(1) + '" transform="rotate(-90 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')">' + esc(w) + '</text>';
+    }
+    boxes += '<g class="' + cls(x) + act + '" data-id="' + id + '"' + (o.act === 'leaf' && !x.l ? ' aria-pressed="' + (x.role === 'rev') + '"' : '') + ' aria-label="' + aria + '">' + inner + '</g>';
+  }
+  if (!o.virtual) { const gr = L.g(root); boxes += '<text class="lbl" x="' + L.xo(root).toFixed(1) + '" y="' + (Y(gr.cy + gr.h / 2) - 8).toFixed(1) + '">root</text>'; }
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + Math.ceil(hgt) + '" viewBox="0 0 ' + W + ' ' + Math.ceil(hgt) + '">' + edges + boxes + '</svg>';
+}
+function chips(L, o) {
+  return '<div class="chips">' + L.nodes.filter(x => !x.l).map(x => '<button class="nd ' + (o.roles ? 'r-' + x.role : '') + '" data-id="' + kk(x) + '"' + (o.act ? '' : ' tabindex="-1" disabled') + '>' + (x.w != null ? esc(x.w) : '?') + '</button>').join('') + '</div>';
+}
+/* Wire clicks, keys and long-press on an interactive tree. */
+function wire(box, L, ctx) {
+  const map = new Map(L.nodes.map(x => [kk(x), x]));
+  if (ctx.onLeaf) {
+    const cancel = () => { clearTimeout(box._lp); box._lp = 0; };
+    box.onpointerdown = e => {
+      const g = e.target.closest('.nd'); box._lpFired = false; cancel(); if (!g || e.pointerType === 'mouse') return;
+      const x = map.get(g.getAttribute('data-id')); if (!x || x.l) return;
+      box._lpAt = [e.clientX, e.clientY];
+      box._lp = setTimeout(() => { box._lp = 0; box._lpFired = true; if (navigator.vibrate) { try { navigator.vibrate(15); } catch (er) {} } ctx.onLeaf(x.s, kk(x), true); }, 500);
+    };
+    box.onpointermove = e => { if (box._lp && Math.abs(e.clientX - box._lpAt[0]) + Math.abs(e.clientY - box._lpAt[1]) > 10) cancel(); };
+    box.onpointerup = box.onpointercancel = cancel;
+    box.oncontextmenu = e => { if (e.target.closest('.nd')) e.preventDefault(); };
+  }
+  box.onclick = e => {
+    if (box._lpFired) { box._lpFired = false; return; }
+    const g = e.target.closest('.nd'); if (!g) return; const x = map.get(g.getAttribute('data-id')); if (!x) return;
+    if (!x.l) ctx.onLeaf(x.s, kk(x), e.shiftKey);
+  };
+  box.onkeydown = e => { const g = e.target.closest('.nd'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey })); } };
+}
+const refocus = (box, id) => { const g = box.querySelector('[data-id="' + id + '"]'); if (g && g.focus) g.focus(); };
+
+/* ---------- Saving files: plain download link, or the host's download service when framed ---------- */
+let framed = true; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+let DL = null;
+function showDL() { const ok = !!DL || !framed; $('dlRoot').hidden = !ok; $('dlSecret').hidden = !ok; $('dlYes').hidden = !ok; $('dlNo').hidden = ok; }
+function flash(btn, t) { const o = btn.textContent; btn.textContent = t; setTimeout(() => { btn.textContent = o; }, 1600); }
+function saveFile(name, text, btn) {
+  if (DL) { DL.save({ filename: name, data: text }).then(() => flash(btn, 'Saved'), e => { if (!e || e.code !== 'declined') flash(btn, 'Unavailable: use Copy'); }); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+showDL();
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DL = d; showDL(); }, () => {}); } catch (e) {}
+function copyText(text, btn) {
+  if (!text) return;
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(t); flash(btn, ok ? 'Copied' : 'Select and copy'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(btn, 'Copied'), fallback); else fallback();
+}
+
+/* ---------- Steps 1 to 3 ---------- */
+function refresh(focusId) {
+  const has = !!S;
+  ['dlRoot', 'dlSecret', 'allBtn', 'noneBtn'].forEach(id => { $(id).disabled = !has; });
+  document.querySelectorAll('[data-copy=rootHex],[data-copy=secret]').forEach(b => { b.disabled = !has; });
+  if (!has) {
+    $('ttop').innerHTML = '<div class="empty">Type a statement to build its tree.</div>'; $('tbot').innerHTML = '';
+    $('conn').className = 'conn'; $('rootHex').innerHTML = '&nbsp;'; $('secret').value = ''; $('preview').innerHTML = ''; $('proof').value = '';
+    $('copyProof').disabled = $('tryBtn').disabled = true; return;
+  }
+  const hashes = assignRoles(), rootHex = hex(S.root.h), sel = [...S.sel].sort((a, b) => a - b);
+  const L = lay(S.root, S.n, Math.floor($('tbot').clientWidth || 800));
+  if (L.mode === 'chips') {
+    $('ttop').innerHTML = '<div class="empty">' + S.n + ' words: too many to draw, so the tree is listed as words below.</div>';
+    $('tbot').innerHTML = chips(L, { roles: true, act: true });
+  } else {
+    $('ttop').innerHTML = svgHalf(L, { virtual: true });
+    $('tbot').innerHTML = svgHalf(L, { virtual: true, flip: true, roles: true, act: 'leaf' });
+  }
+  $('conn').className = 'conn' + (S.root.role === 'calc' ? ' on' : '');
+  wire($('tbot'), L, {
+    onLeaf: (i, k, shift) => {
+      const a = S.anchor;
+      if (shift && a != null && a < S.n && a !== i) { for (let j = Math.min(a, i); j <= Math.max(a, i); j++) S.sel.add(j); }
+      else if (S.sel.has(i)) S.sel.delete(i); else S.sel.add(i);
+      S.anchor = i; refresh(k);
+    }
+  });
+  if (focusId) refocus($('tbot'), focusId);
+  $('rootHex').textContent = rootHex;
+  $('secret').value = 'mrkey1.' + b64e(JSON.stringify({ v: 1, t: S.tokens, k: hex(S.key), r: rootHex }));
+  $('preview').innerHTML = sel.length ? redact(S.n, i => S.sel.has(i) ? S.tokens[i] : null) : '<span class="note">Nothing revealed yet.</span>';
+  $('proof').value = sel.length ? 'mr1.' + b64e(JSON.stringify({ v: 1, n: S.n, r: rootHex, w: sel.map(i => [i, S.tokens[i], hex(S.salts[i])]), h: hashes.map(x => [x.s, x.e, hex(x.h)]) })) : '';
+  $('copyProof').disabled = $('tryBtn').disabled = !sel.length;
+}
+let lastText = null, timer = 0;
+function rebuild() {
+  const text = $('phrase').value, t = tokenize(text);
+  $('fig').className = 'panel';
+  if (text === lastText) return;
+  lastText = text;
+  $('count').textContent = t.length ? t.length + ' word' + (t.length === 1 ? '.' : 's.') : '';
+  if (!t.length) { S = null; refresh(); return; }
+  if (t.length > MAXN) { $('count').textContent = t.length + ' words; the limit is ' + MAXN + '.'; return; }
+  seal(t, newKey(), S ? S.sel : []);  // fresh key on every edit, so no two versions share salts
+  refresh();
+}
+$('phrase').addEventListener('input', () => { $('fig').className = 'panel busy'; clearTimeout(timer); timer = setTimeout(rebuild, 400); });
+function mode(m) {
+  $('mNew').setAttribute('aria-selected', String(m === 'new')); $('mLoad').setAttribute('aria-selected', String(m === 'load'));
+  $('pNew').hidden = m !== 'new'; $('pLoad').hidden = m !== 'load';
+  (m === 'new' ? $('phrase') : $('restore')).focus();
+}
+$('mNew').addEventListener('click', () => mode('new'));
+$('mLoad').addEventListener('click', () => mode('load'));
+$('restoreBtn').addEventListener('click', () => {
+  try {
+    const v = $('restore').value.trim();
+    if (!v.startsWith('mrkey1.')) throw Error('A secret starts with mrkey1.');
+    let d; try { d = JSON.parse(b64d(v.slice(7).replace(/\s+/g, ''))); } catch (e) { throw Error('The secret is damaged or incomplete.'); }
+    if (!Array.isArray(d.t) || !d.t.length || d.t.length > MAXN || !d.t.every(x => typeof x === 'string' && x && !/\s/.test(x))) throw Error('The secret is damaged.');
+    const key = unhex(d.k);
+    clearTimeout(timer);
+    $('phrase').value = lastText = d.t.join(' ');
+    $('count').textContent = d.t.length + ' words.';
+    S = null; seal(d.t, key, []); refresh();
+    $('restoreMsg').textContent = !d.r || d.r === hex(S.root.h) ? 'Loaded. Same root as before.' : 'Loaded, but the root differs from the saved one.';
+  } catch (e) { $('restoreMsg').textContent = /^(A|The) /.test(e.message) ? e.message : 'The secret is damaged or incomplete.'; }
+});
+$('allBtn').addEventListener('click', () => { if (S) { S.sel = new Set(S.tokens.map((_, i) => i)); refresh(); } });
+$('noneBtn').addEventListener('click', () => { if (S) { S.sel.clear(); refresh(); } });
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => { const el = $(b.getAttribute('data-copy')); copyText(el.tagName === 'TEXTAREA' ? el.value : el.textContent, b); }));
+$('dlRoot').addEventListener('click', e => { const r = hex(S.root.h); saveFile('merkle-root-' + r.slice(0, 8) + '.txt', r + '\n', e.currentTarget); });
+$('dlPage').addEventListener('click', e => saveFile('merkle-redact.html', PAGE, e.currentTarget));
+$('dlSecret').addEventListener('click', e => saveFile('merkle-secret-' + hex(S.root.h).slice(0, 8) + '.txt', $('secret').value + '\n', e.currentTarget));
+$('tryBtn').addEventListener('click', () => { $('vproof').value = $('proof').value; $('vroot').value = hex(S.root.h); runVerify(); $('s4').scrollIntoView({ behavior: 'smooth' }); });
+
+/* ---------- Step 4 ---------- */
+let V = null, vtimer = 0;
+function drawV() {
+  const L = lay(V.root, V.n, Math.floor($('vtree').clientWidth || 800));
+  $('vtree').innerHTML = L.mode === 'chips' ? chips(L, { roles: true, act: false }) : svgHalf(L, { flip: true, roles: true });
+}
+function runVerify() {
+  const st = $('vstatus'), code = $('vproof').value.trim(), pub = $('vroot').value.trim().toLowerCase();
+  $('vphrase').innerHTML = ''; $('vtreebox').hidden = true; V = null; st.className = 'status'; st.textContent = '';
+  if (!code) return;
+  let r;
+  try { r = verifyCode(code); } catch (e) { st.className = 'status bad'; st.textContent = e.message; return; }
+  V = r;
+  $('vphrase').innerHTML = redact(r.n, i => r.W.has(i) ? r.W.get(i)[0] : null);
+  if (r.claimed && r.claimed !== r.rootHex) { st.className = 'status bad'; st.textContent = 'Does not verify: the code was altered.'; }
+  else if (!pub) { st.textContent = 'The pieces fit. Add the anchored root to finish.'; }
+  else if (pub === r.rootHex) { st.className = 'status ok'; st.textContent = 'Verified: ' + (r.W.size === 1 ? 'this word was' : 'these words were') + ' in the anchored statement, in these positions.'; }
+  else { st.className = 'status bad'; st.textContent = 'Does not match the anchored root.'; }
+  $('vtreebox').hidden = false;
+  drawV();
+}
+const soon = () => { clearTimeout(vtimer); vtimer = setTimeout(runVerify, 300); };
+$('vproof').addEventListener('input', soon);
+$('vroot').addEventListener('input', soon);
+$('vfile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { const m = String(rd.result).match(/[0-9a-f]{64}/i); $('vroot').value = m ? m[0].toLowerCase() : ''; if (!m) { $('vstatus').className = 'status bad'; $('vstatus').textContent = 'No root found in that file.'; } else runVerify(); };
+  rd.readAsText(f.slice(0, 4096));
+});
+
+let lastW = 0;
+function onResize() { const w = document.body.clientWidth; if (w !== lastW) { lastW = w; if (S) refresh(); if (V) drawV(); } }
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body); else window.addEventListener('resize', onResize);
+
+/* ---------- Start with a sample ---------- */
+$('phrase').value = 'Indelible in the hippocampus is the laughter.';
+rebuild();
+[0, 1, 2, 3].forEach(i => S.sel.add(i));
+refresh();
+if (location.hash.indexOf('#mr1.') === 0) { $('vproof').value = decodeURIComponent(location.hash.slice(1)); runVerify(); }
+window.__mr = { sha256, hmac, hex, verifyCode, get S() { return S; } };
+})();
+</script>
+</body>
+</html>
