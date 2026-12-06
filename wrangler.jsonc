@@ -1,0 +1,11 @@
+{
+  // Static single-page site, served by Cloudflare Workers static assets.
+  "name": "indelible",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "routes": [
+    { "pattern": "indelible.cola.vin", "custom_domain": true }
+  ]
+}
