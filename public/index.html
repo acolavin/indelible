@@ -34,7 +34,7 @@ main{padding:0 16px 32px}
 section{border-top:1px solid var(--line);padding-top:24px;margin-top:24px}
 label{font-weight:600;display:block;margin-bottom:6px;font-size:15px}
 textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.45;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
-#phrase{resize:none;overflow:hidden;min-height:64px}
+#phrase,#proof{resize:none;overflow:hidden;min-height:64px}
 @media (pointer:coarse){textarea{resize:none}}
 textarea.mono,input.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px}
 textarea:focus,input:focus,button:focus,.nd:focus{outline:2px solid var(--ink);outline-offset:1px}
@@ -115,8 +115,8 @@ svg .r-unk text{fill:var(--mute)}
   <ol class="how">
    <li><b>Encode.</b> Type a message you want to save.</li>
    <li><b>Anchor.</b> Optionally anchor your sealed message for free on OpenTimestamps.</li>
-   <li><b>Reveal.</b> Pick the words to reveal and share the code.</li>
-   <li><b>Verify.</b> Anyone can paste that code here and check it against the timestamp.</li>
+   <li><b>Reveal.</b> Pick the words to reveal and send the letter.</li>
+   <li><b>Verify.</b> Anyone can paste that letter here and check it against the timestamp.</li>
   </ol>
   <p class="off"><span id="dlYes">You can also <button class="lnk" id="dlPage">download this page</button> and use it offline.</span><span id="dlNo" hidden>You can also save this page from your browser's menu and use it offline.</span> This tool comes as is, with no warranty: use it at your own risk.</p>
 </div></header>
@@ -167,9 +167,10 @@ svg .r-unk text{fill:var(--mute)}
   <div>
    <label>Revealed message</label>
    <div class="phrase" id="preview"></div>
-   <p class="note" style="margin:6px 0 0">Use the code below to reveal just the message above.</p>
-   <textarea id="proof" class="mono" rows="3" readonly aria-label="Reveal code" style="margin-top:10px"></textarea>
-   <div class="row"><button class="b hot" data-copy="proof" id="copyProof">Copy reveal code</button><button class="b ghost" id="tryBtn">Verify it below</button></div>
+   <p class="note" style="margin:6px 0 0">Use the letter below to reveal just the message above. Edit it as you like, and attach your <code>.ots</code> receipt when you send it.</p>
+   <p class="note" style="margin:4px 0 0"><button class="lnk" id="otsAdd">Add your .ots receipt</button> to name its Bitcoin block in the letter. <span class="msg" id="otsMsg"></span><input type="file" id="rfile" accept=".ots" hidden></p>
+   <textarea id="proof" rows="12" aria-label="Letter" style="margin-top:10px"></textarea>
+   <div class="row"><button class="b hot" data-copy="proof" id="copyProof">Copy letter</button><button class="b ghost" id="tryBtn">Verify it below</button></div>
   </div>
  </div>
 </section>
@@ -179,16 +180,17 @@ svg .r-unk text{fill:var(--mute)}
   <h2><span class="n">4</span>Verify</h2>
   <div class="vgrid">
    <div>
-    <label for="vproof">Reveal code</label>
-    <textarea id="vproof" class="mono" rows="3" placeholder="mr1.…"></textarea>
+    <label for="vproof">Letter or reveal code</label>
+    <textarea id="vproof" class="mono" rows="3" placeholder="Paste the whole letter, or just the mr1.… code"></textarea>
    </div>
    <div>
     <label for="vroot">Anchored root</label>
     <input type="text" id="vroot" class="mono" placeholder="64 hex characters, from the timestamped file" autocomplete="off" spellcheck="false">
-    <div class="row"><span class="note">or open the root file:</span><input type="file" id="vfile" accept=".txt,text/plain" aria-label="Root file"></div>
+    <div class="row"><span class="note">or open the root file or <code>.ots</code> receipt:</span><input type="file" id="vfile" accept=".txt,.ots,text/plain" aria-label="Root file or receipt"></div>
    </div>
   </div>
   <div class="status" id="vstatus"></div>
+  <p class="note" id="vnote"></p>
   <div class="phrase" id="vphrase"></div>
   <div class="vtb" id="vtreebox" hidden>
    <div class="tree" id="vtree"></div>
@@ -290,7 +292,7 @@ function assignRoles() {
   return hashes;
 }
 function verifyCode(code) {
-  code = code.trim().replace(/^.*#(?=mr1\.)/, '');
+  const m = code.match(/mr1\.[A-Za-z0-9_-]+/); code = m ? m[0] : code.trim();
   if (!code.startsWith('mr1.')) throw Error('Not a reveal code. It should start with mr1.');
   let d; try { d = JSON.parse(b64d(code.slice(4).replace(/\s+/g, ''))); } catch (e) { throw Error('The code is damaged or incomplete.'); }
   const n = d && d.n;
@@ -315,6 +317,60 @@ function verifyCode(code) {
   const root = vb(0, n);
   return { n, W, root, rootHex: hex(root.h), claimed: typeof d.r === 'string' ? d.r.toLowerCase() : '' };
 }
+
+/* ---------- OpenTimestamps receipts ----------
+   Reads a .ots file just far enough to learn which digest it stamps and which Bitcoin
+   blocks it names. It does not check the block itself: opentimestamps.org does that. */
+const OTS_MAGIC = [0,79,112,101,110,84,105,109,101,115,116,97,109,112,115,0,0,80,114,111,111,102,0,191,137,226,232,132,232,146,148];
+function parseOts(b) {
+  if (b.length < 32 || OTS_MAGIC.some((x, i) => b[i] !== x)) return null;
+  let p = OTS_MAGIC.length, depth = 0;
+  const bad = () => Error('The receipt is damaged or in a format this page does not read.');
+  const byte = () => { if (p >= b.length) throw bad(); return b[p++]; };
+  const vu = () => { let v = 0, m = 1, c; do { c = byte(); v += (c & 127) * m; m *= 128; if (m > 2 ** 49) throw bad(); } while (c & 128); return v; };
+  const take = k => { if (k < 0 || p + k > b.length) throw bad(); const o = b.subarray(p, p + k); p += k; return o; };
+  vu();
+  if (byte() !== 8) throw Error('Only SHA-256 receipts are supported.');
+  const digest = hex(take(32)), heights = [];
+  let pending = 0;
+  function one(tag) {
+    if (tag === 0) {
+      const t = hex(take(8)), pl = take(vu());
+      if (t === '0588960d73d71901') { let v = 0, m = 1, q = 0, c; do { c = pl[q++]; v += (c & 127) * m; m *= 128; } while (c & 128 && q < pl.length); heights.push(v); }
+      else if (t === '83dfe30d2ef90c8e') pending++;
+    } else {
+      if (tag === 0xf0 || tag === 0xf1) take(vu());
+      else if ([2, 3, 8, 0x67, 0xf2, 0xf3].indexOf(tag) < 0) throw bad();
+      stamp();
+    }
+  }
+  function stamp() { if (++depth > 500) throw bad(); let t = byte(); while (t === 0xff) { one(byte()); t = byte(); } one(t); depth--; }
+  stamp();
+  return { digest, heights: heights.sort((x, y) => x - y), pending };
+}
+// The root file holds the root and a newline; accept a stamp of the bare root too.
+const otsFits = (o, rootHex) => [rootHex + '\n', rootHex].some(t => hex(sha256(te.encode(t))) === o.digest) || o.digest === rootHex;
+const blockNo = h => String(h).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+function readOts(f, done) {
+  const rd = new FileReader();
+  rd.onload = () => { let o = null, err = null; try { o = parseOts(new Uint8Array(rd.result)); } catch (e) { err = e; } done(o, err, rd.result); };
+  rd.readAsArrayBuffer(f.slice(0, 1 << 20));
+}
+
+const SITE = 'https://indelible.cola.vin';
+function letter(code, rootHex) {
+  const o = S.ots, date = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  const quote = S.tokens.map((w, i) => S.sel.has(i) ? w : '███').join(' ');
+  const where = o && o.heights.length ? 'in Bitcoin block ' + blockNo(o.heights[0]) + ' using OpenTimestamps' : 'using OpenTimestamps';
+  const rec = o ? o.name : 'merkle-root-' + rootHex.slice(0, 8) + '.txt.ots';
+  return [date, '', 'To whom it may concern,', '',
+    'I wrote an account and sealed it with a cryptographic fingerprint, which I timestamped ' + where + '. I am now revealing part of that account. Each ███ stands for a word I am keeping private:', '',
+    '"' + quote + '"', '',
+    'To check this, open ' + SITE + ', paste this whole letter into step 4, and open the attached receipt (' + rec + '). It confirms that these words were in the sealed account, in these positions, and shows when the account was timestamped.', '',
+    'Sincerely,', '', '',
+    '---', 'Fingerprint: ' + rootHex, 'Reveal code: ' + code].join('\n');
+}
+function fitLetter() { const t = $('proof'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 
 /* ---------- Inspector ---------- */
 function redact(n, wordAt) {
@@ -434,11 +490,11 @@ function copyText(text, btn) {
 /* ---------- Steps 1 to 3 ---------- */
 function refresh(focusId) {
   const has = !!S;
-  ['dlRoot', 'dlSecret', 'allBtn', 'noneBtn', 'randBtn'].forEach(id => { $(id).disabled = !has; });
+  ['dlRoot', 'dlSecret', 'allBtn', 'noneBtn', 'randBtn', 'otsAdd'].forEach(id => { $(id).disabled = !has; });
   document.querySelectorAll('[data-copy=rootHex],[data-copy=secret]').forEach(b => { b.disabled = !has; });
   if (!has) {
     $('ttop').innerHTML = '<div class="empty">Type a statement to build its tree.</div>'; $('tbot').innerHTML = '';
-    $('conn').className = 'conn'; $('rootHex').innerHTML = '&nbsp;'; $('secret').value = ''; $('preview').innerHTML = ''; $('proof').value = '';
+    $('conn').className = 'conn'; $('rootHex').innerHTML = '&nbsp;'; $('secret').value = ''; $('preview').innerHTML = ''; $('proof').value = ''; $('otsMsg').textContent = ''; fitLetter();
     $('copyProof').disabled = $('tryBtn').disabled = true; return;
   }
   const hashes = assignRoles(), rootHex = hex(S.root.h), sel = [...S.sel].sort((a, b) => a - b);
@@ -463,7 +519,10 @@ function refresh(focusId) {
   $('rootHex').textContent = rootHex;
   $('secret').value = 'mrkey1.' + b64e(JSON.stringify({ v: 1, t: S.tokens, k: hex(S.key), r: rootHex }));
   $('preview').innerHTML = sel.length ? redact(S.n, i => S.sel.has(i) ? S.tokens[i] : null) : '<span class="note">Nothing revealed yet.</span>';
-  $('proof').value = sel.length ? 'mr1.' + b64e(JSON.stringify({ v: 1, n: S.n, r: rootHex, w: sel.map(i => [i, S.tokens[i], hex(S.salts[i])]), h: hashes.map(x => [x.s, x.e, hex(x.h)]) })) : '';
+  const code = sel.length ? 'mr1.' + b64e(JSON.stringify({ v: 1, n: S.n, r: rootHex, w: sel.map(i => [i, S.tokens[i], hex(S.salts[i])]), h: hashes.map(x => [x.s, x.e, hex(x.h)]) })) : '';
+  const lk = code + '|' + (S.ots ? S.ots.name + S.ots.heights[0] : '');
+  if (lk !== S.lk) { S.lk = lk; S.code = code; $('proof').value = code ? letter(code, rootHex) : ''; fitLetter(); }
+  $('otsMsg').textContent = S.ots ? (S.ots.heights.length ? 'Added: block ' + blockNo(S.ots.heights[0]) + '.' : 'Added, but still pending: upgrade it on opentimestamps.org first.') : '';
   $('copyProof').disabled = $('tryBtn').disabled = !sel.length;
 }
 let lastText = null, timer = 0;
@@ -516,41 +575,68 @@ document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click'
 $('dlRoot').addEventListener('click', e => { const r = hex(S.root.h); saveFile('merkle-root-' + r.slice(0, 8) + '.txt', r + '\n', e.currentTarget); });
 $('dlPage').addEventListener('click', e => saveFile('merkle-redact.html', PAGE, e.currentTarget));
 $('dlSecret').addEventListener('click', e => saveFile('merkle-secret-' + hex(S.root.h).slice(0, 8) + '.txt', $('secret').value + '\n', e.currentTarget));
-$('tryBtn').addEventListener('click', () => { $('vproof').value = $('proof').value; $('vroot').value = hex(S.root.h); runVerify(); $('s4').scrollIntoView({ behavior: 'smooth' }); });
+$('proof').addEventListener('input', fitLetter);
+$('otsAdd').addEventListener('click', () => $('rfile').click());
+$('rfile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !S) return;
+  const s0 = S;
+  readOts(f, (o, err) => {
+    if (S !== s0) return;
+    const m = $('otsMsg');
+    if (err || !o) { m.textContent = err ? err.message : 'That is not an .ots receipt.'; return; }
+    if (!otsFits(o, hex(S.root.h))) { m.textContent = 'That receipt is for a different root.'; return; }
+    o.name = f.name; S.ots = o; refresh();
+  });
+});
+$('tryBtn').addEventListener('click', () => { $('vproof').value = $('proof').value; $('vroot').value = hex(S.root.h); VO = S.ots || null; runVerify(); $('s4').scrollIntoView({ behavior: 'smooth' }); });
 
 /* ---------- Step 4 ---------- */
-let V = null, vtimer = 0;
+let V = null, VO = null, vtimer = 0;
 function drawV() {
   const L = lay(V.root, V.n, Math.floor($('vtree').clientWidth || 800));
   $('vtree').innerHTML = L.mode === 'chips' ? chips(L, { roles: true, act: false }) : svgHalf(L, { flip: true, roles: true });
 }
 function runVerify() {
   const st = $('vstatus'), code = $('vproof').value.trim(), pub = $('vroot').value.trim().toLowerCase();
-  $('vphrase').innerHTML = ''; $('vtreebox').hidden = true; V = null; st.className = 'status'; st.textContent = '';
+  $('vphrase').innerHTML = ''; $('vnote').innerHTML = ''; $('vtreebox').hidden = true; V = null; st.className = 'status'; st.textContent = '';
   if (!code) return;
   let r;
   try { r = verifyCode(code); } catch (e) { st.className = 'status bad'; st.textContent = e.message; return; }
   V = r;
   $('vphrase').innerHTML = redact(r.n, i => r.W.has(i) ? r.W.get(i)[0] : null);
+  const good = () => { st.className = 'status ok'; st.textContent = 'Verified: ' + (r.W.size === 1 ? 'this word was' : 'these words were') + ' in the anchored statement, in these positions.'; };
   if (r.claimed && r.claimed !== r.rootHex) { st.className = 'status bad'; st.textContent = 'Does not verify: the code was altered.'; }
-  else if (!pub) { st.textContent = 'The pieces fit. Add the anchored root to finish.'; }
-  else if (pub === r.rootHex) { st.className = 'status ok'; st.textContent = 'Verified: ' + (r.W.size === 1 ? 'this word was' : 'these words were') + ' in the anchored statement, in these positions.'; }
-  else { st.className = 'status bad'; st.textContent = 'Does not match the anchored root.'; }
+  else if (pub && pub !== r.rootHex) { st.className = 'status bad'; st.textContent = 'Does not match the anchored root.'; }
+  else if (VO) {
+    if (!otsFits(VO, r.rootHex)) { st.className = 'status bad'; st.textContent = 'The receipt is for a different root.'; }
+    else {
+      good();
+      $('vnote').innerHTML = VO.heights.length ? 'The receipt places it in Bitcoin block ' + blockNo(VO.heights[0]) + '. To confirm that block and its date, open the receipt on <a href="https://opentimestamps.org" target="_blank" rel="noopener">opentimestamps.org</a>.'
+        : 'The receipt is still pending. Open it on <a href="https://opentimestamps.org" target="_blank" rel="noopener">opentimestamps.org</a> a few hours after stamping to complete it.';
+    }
+  }
+  else if (!pub) { st.textContent = 'The pieces fit. Add the anchored root or the .ots receipt to finish.'; }
+  else good();
   $('vtreebox').hidden = false;
   drawV();
 }
 const soon = () => { clearTimeout(vtimer); vtimer = setTimeout(runVerify, 300); };
 $('vproof').addEventListener('input', soon);
-$('vroot').addEventListener('input', soon);
+$('vroot').addEventListener('input', () => { VO = null; soon(); });
 $('vfile').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  const rd = new FileReader();
-  rd.onload = () => { const m = String(rd.result).match(/[0-9a-f]{64}/i); $('vroot').value = m ? m[0].toLowerCase() : ''; if (!m) { $('vstatus').className = 'status bad'; $('vstatus').textContent = 'No root found in that file.'; } else runVerify(); };
-  rd.readAsText(f.slice(0, 4096));
+  readOts(f, (o, err, buf) => {
+    const st = $('vstatus');
+    if (o) { VO = o; $('vroot').value = ''; runVerify(); return; }
+    if (err) { VO = null; st.className = 'status bad'; st.textContent = err.message; return; }
+    const m = td.decode(new Uint8Array(buf).subarray(0, 4096)).match(/[0-9a-f]{64}/i);
+    VO = null; $('vroot').value = m ? m[0].toLowerCase() : '';
+    if (!m) { st.className = 'status bad'; st.textContent = 'No root or receipt found in that file.'; } else runVerify();
+  });
 });
 
 let lastW = 0;
-function onResize() { const w = document.body.clientWidth; if (w !== lastW) { lastW = w; if (S) refresh(); if (V) drawV(); } }
+function onResize() { const w = document.body.clientWidth; if (w !== lastW) { lastW = w; if (S) { refresh(); fitLetter(); } if (V) drawV(); } }
 if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body); else window.addEventListener('resize', onResize);
 
 /* ---------- Start with a sample ---------- */
