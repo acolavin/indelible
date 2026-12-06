@@ -40,6 +40,8 @@ section{margin-bottom:24px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
 label{font-weight:600;display:block;margin-bottom:6px}
 textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.45;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#phrase{resize:none;overflow:hidden;min-height:68px}
+@media (pointer:coarse){textarea{resize:none}}
 textarea.mono,input.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px}
 textarea:focus,input:focus,button:focus,.nd:focus{outline:3px solid var(--pink);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -481,6 +483,8 @@ function rebuild() {
   seal(t, newKey(), S ? S.sel : []);  // fresh key on every edit, so no two versions share salts
   refresh();
 }
+function fit() { const t = $('phrase'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+$('phrase').addEventListener('input', fit);
 $('phrase').addEventListener('input', () => { $('fig').className = 'panel busy'; clearTimeout(timer); timer = setTimeout(rebuild, 400); });
 function mode(m) {
   $('mNew').setAttribute('aria-selected', String(m === 'new')); $('mLoad').setAttribute('aria-selected', String(m === 'load'));
@@ -499,7 +503,7 @@ $('restoreBtn').addEventListener('click', () => {
     clearTimeout(timer);
     $('phrase').value = lastText = d.t.join(' ');
     $('count').textContent = d.t.length + ' words.';
-    S = null; seal(d.t, key, []); refresh();
+    S = null; seal(d.t, key, []); refresh(); fit();
     $('restoreMsg').textContent = !d.r || d.r === hex(S.root.h) ? 'Loaded. Same root as before.' : 'Loaded, but the root differs from the saved one.';
   } catch (e) { $('restoreMsg').textContent = /^(A|The) /.test(e.message) ? e.message : 'The secret is damaged or incomplete.'; }
 });
@@ -548,7 +552,7 @@ if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.body); 
 
 /* ---------- Start with a sample ---------- */
 $('phrase').value = 'Indelible in the hippocampus is the laughter.';
-rebuild();
+rebuild(); fit();
 [0, 1, 2, 3].forEach(i => S.sel.add(i));
 refresh();
 if (location.hash.indexOf('#mr1.') === 0) { $('vproof').value = decodeURIComponent(location.hash.slice(1)); runVerify(); }
