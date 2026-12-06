@@ -63,12 +63,15 @@ details summary{cursor:pointer;font-size:14px;color:var(--mute);margin-top:8px}
 .seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px}
 .seg button{font:inherit;font-size:18px;font-weight:650;letter-spacing:-.01em;border:0;border-radius:9px;padding:6px 14px;min-height:40px;cursor:pointer;background:transparent;color:var(--mute)}
 .seg button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.conn{position:relative;padding:14px 0 6px}
+.conn{position:relative;padding:14px 0 6px;display:flex;justify-content:space-between;gap:52px}
 .conn:before{content:"";position:absolute;left:50%;top:0;bottom:0;margin-left:-1px;border-left:2.5px solid var(--line)}
 .conn.on:before{border-color:var(--pink)}
-.conn .cl{max-width:calc(50% - 26px)}
+.conn .cl,.conn .legend{flex:1 1 0;max-width:calc(50% - 26px)}
 .conn h2{margin-bottom:2px}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin:10px 0 0}
+.sel{margin:6px 0 0}
+.tl{font:inherit;color:var(--pinkt);background:none;border:0;padding:2px 0;text-decoration:underline;cursor:pointer}
+.tl:disabled{opacity:.45;cursor:not-allowed}
+.legend{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);margin:0;padding-top:4px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:14px;height:14px;border-radius:4px;display:inline-block;border:2px solid var(--line)}
 .sw.rev{background:var(--pink);border-color:var(--pink)}
@@ -111,7 +114,7 @@ svg .r-unk text{fill:var(--mute)}
 .vtb{border:1px solid var(--line);border-radius:12px;margin-top:14px;padding:0 12px 12px}
 .foot{padding:0 16px 32px;font-size:14px;color:var(--mute)}
 [hidden]{display:none!important}
-@media (max-width:600px){h1{font-size:32px}h2 .seg{flex:1;display:grid;grid-template-columns:1fr 1fr}.seg button{font-size:15px;line-height:1.2;padding:8px 6px;white-space:normal}.out,.vgrid{grid-template-columns:minmax(0,1fr)}.panel{padding:14px}}
+@media (max-width:600px){h1{font-size:32px}.sel .dot{display:none}.sel .tl{display:block;padding:4px 0}h2 .seg{flex:1;display:grid;grid-template-columns:1fr 1fr}.seg button{font-size:15px;line-height:1.2;padding:8px 6px;white-space:normal}.out,.vgrid{grid-template-columns:minmax(0,1fr)}.panel{padding:14px}}
 </style>
 </head>
 <body>
@@ -157,19 +160,20 @@ svg .r-unk text{fill:var(--mute)}
  <div class="conn" id="conn"><div class="cl">
   <h2><span class="n">3</span>Reveal</h2>
   <p class="note">Click words below. Shift-click or long-press selects a range.</p>
- </div></div>
+  <p class="note sel"><button class="tl" id="allBtn">Select all</button><span class="dot"> · </span><button class="tl" id="noneBtn">Select none</button><span class="dot"> · </span><button class="tl" id="randBtn">Select random</button></p>
+ </div>
+  <div class="legend">
+   <span><i class="sw rev"></i>revealed</span>
+   <span><i class="sw hash"></i>sent as a hash</span>
+   <span><i class="sw calc"></i>recomputed by verifier</span>
+   <span><i class="sw" style="opacity:.45"></i>not sent</span>
+  </div>
+ </div>
 
  <div class="tree" id="tbot"></div>
- <div class="legend">
-  <span><i class="sw rev"></i>revealed</span>
-  <span><i class="sw hash"></i>sent as a hash</span>
-  <span><i class="sw calc"></i>recomputed by verifier</span>
-  <span><i class="sw" style="opacity:.45"></i>not sent</span>
- </div>
 
  <div class="out">
   <div>
-   <div class="row" style="margin-top:0;margin-bottom:12px"><button class="b ghost" id="allBtn">Select all</button><button class="b ghost" id="noneBtn">Select none</button></div>
    <label>Revealed message</label>
    <div class="phrase" id="preview"></div>
    <p class="note" style="margin:6px 0 0">Use the code below to reveal just the message above.</p>
@@ -439,7 +443,7 @@ function copyText(text, btn) {
 /* ---------- Steps 1 to 3 ---------- */
 function refresh(focusId) {
   const has = !!S;
-  ['dlRoot', 'dlSecret', 'allBtn', 'noneBtn'].forEach(id => { $(id).disabled = !has; });
+  ['dlRoot', 'dlSecret', 'allBtn', 'noneBtn', 'randBtn'].forEach(id => { $(id).disabled = !has; });
   document.querySelectorAll('[data-copy=rootHex],[data-copy=secret]').forEach(b => { b.disabled = !has; });
   if (!has) {
     $('ttop').innerHTML = '<div class="empty">Type a statement to build its tree.</div>'; $('tbot').innerHTML = '';
@@ -509,6 +513,14 @@ $('restoreBtn').addEventListener('click', () => {
 });
 $('allBtn').addEventListener('click', () => { if (S) { S.sel = new Set(S.tokens.map((_, i) => i)); refresh(); } });
 $('noneBtn').addEventListener('click', () => { if (S) { S.sel.clear(); refresh(); } });
+$('randBtn').addEventListener('click', () => {
+  if (!S) return;
+  // A random non-empty selection; when there is more than one word, also never all of them.
+  let sel;
+  do { const r = crypto.getRandomValues(new Uint8Array(S.n)); sel = new Set(); r.forEach((v, i) => { if (v & 1) sel.add(i); }); }
+  while (!sel.size || (S.n > 1 && sel.size === S.n));
+  S.sel = sel; refresh();
+});
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => { const el = $(b.getAttribute('data-copy')); copyText(el.tagName === 'TEXTAREA' ? el.value : el.textContent, b); }));
 $('dlRoot').addEventListener('click', e => { const r = hex(S.root.h); saveFile('merkle-root-' + r.slice(0, 8) + '.txt', r + '\n', e.currentTarget); });
 $('dlPage').addEventListener('click', e => saveFile('merkle-redact.html', PAGE, e.currentTarget));
